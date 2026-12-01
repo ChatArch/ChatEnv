@@ -1,5 +1,12 @@
 # CLI Usage
 
+## Exact configuration type selection
+
+For each `-t/--type` selector, complete type titles, storage names and aliases take precedence over prefix matches. Prefix matching is used only when that selector has no exact match. Matching is case-insensitive; multiple selectors are combined and deduplicated. Commands requiring one type still reject genuine exact-name or prefix ambiguities.
+
+With ChatCRS installed, `chatenv status -t crs` and `chatenv status -t chatcrs` select only CRS; `-t codex` and `-t chatcrs-codex` select only Codex. Existing aliases and profile/token namespaces remain unchanged, with no implicit profile switch.
+
+
 The CLI entrypoint is `chatenv`. Commands use one root variable by default:
 
 ```bash

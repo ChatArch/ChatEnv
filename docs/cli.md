@@ -1,5 +1,12 @@
 # CLI 用法
 
+## 配置类型精确选择
+
+`-t/--type` 对每个选择词先匹配完整类型名、存储名或别名；没有精确匹配时才回退前缀匹配。匹配不区分大小写。多个选择词合并并去重，真正重名或前缀匹配多个类型时，要求单类型的命令仍会拒绝歧义。
+
+例如安装 ChatCRS 后，`chatenv status -t crs` 和 `chatenv status -t chatcrs` 只选 CRS；`-t codex` 和 `-t chatcrs-codex` 只选 Codex。旧别名和 profile/token 存储目录不变，不会隐式切换配置。
+
+
 ChatEnv 的 CLI 入口是 `chatenv`。所有命令默认只读取一个根变量：
 
 ```bash

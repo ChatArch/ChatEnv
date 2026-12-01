@@ -7,19 +7,25 @@ def resolve_config_types(config_types: tuple[str, ...] | list[str] | None) -> li
     if not config_types:
         return None
     normalized = [item.lower() for item in config_types]
-    matched: list[type[BaseEnvConfig]] = []
+    candidates = []
     for config_cls in BaseEnvConfig._registry:
         title = getattr(config_cls, "_title", config_cls.__name__).lower()
         aliases = [alias.lower() for alias in getattr(config_cls, "_aliases", [])]
         storage_name = config_cls.get_storage_name().lower()
-        for item in normalized:
-            if title.startswith(item) or storage_name.startswith(item):
-                matched.append(config_cls)
-                break
-            if any(alias.startswith(item) for alias in aliases):
-                matched.append(config_cls)
-                break
-    return matched
+        candidates.append((config_cls, [title, storage_name, *aliases]))
+
+    selected: set[type[BaseEnvConfig]] = set()
+    for item in normalized:
+        exact = [config_cls for config_cls, names in candidates if item in names]
+        if exact:
+            selected.update(exact)
+        else:
+            selected.update(
+                config_cls
+                for config_cls, names in candidates
+                if any(name.startswith(item) for name in names)
+            )
+    return [config_cls for config_cls in BaseEnvConfig._registry if config_cls in selected]
 
 
 def require_single_config(config_types: tuple[str, ...] | list[str] | None, action: str) -> type[BaseEnvConfig]:

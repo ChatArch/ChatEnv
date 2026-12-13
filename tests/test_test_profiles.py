@@ -1,6 +1,7 @@
 """Configuration test selection must not silently validate other credentials."""
 
 import pytest
+from click.shell_completion import BashComplete, ZshComplete
 from click.testing import CliRunner
 
 from chatenv.cli import cli
@@ -30,6 +31,38 @@ def probe(monkeypatch, tmp_path):
     monkeypatch.delenv("PROFILE_PROBE_URL", raising=False)
     home = tmp_path / "arch"
     return CliRunner(), home, EnvStore(home / "envs"), calls
+
+
+@pytest.mark.parametrize("shell", [BashComplete, ZshComplete])
+def test_complete_profiles_by_target_without_loading_values(probe, monkeypatch, shell):
+    _, home, store, calls = probe
+    store.save_active(ProbeConfig, {"PROFILE_PROBE_SECRET": "active-secret"})
+    store.save_profile(ProbeConfig, "work", {"PROFILE_PROBE_SECRET": "work-secret"})
+    store.save_profile(ProbeConfig, "personal", {})
+    store.save_profile(OpenAIConfig, "unrelated", {})
+    store.profile_path(ProbeConfig, "directory").mkdir()
+    store.profile_path(ProbeConfig, "bad\nname").touch()
+    store.save_profile(ProbeConfig, "-option", {})
+    (store.config_dir(ProbeConfig) / ".env.env").touch()
+    monkeypatch.setenv("CHATARCH_HOME", str(home.parent / "other-home"))
+    monkeypatch.setattr(EnvStore, "load_path", lambda *a, **kw: pytest.fail("read profile contents"))
+    completion = shell(cli, {}, "chatenv", "_CHATENV_COMPLETE")
+
+    def complete(args, prefix=""):
+        return [item.value for item in completion.get_completions(args, prefix)]
+
+    args = ["--home", str(home), "test", "-t", "PROFILE-PROBE"]
+    assert complete(args) == ["personal", "work"]
+    assert complete(args, "wo") == ["work"]
+    assert complete([*args, "--profile"], "p") == ["personal"]
+    assert complete([*args, "--profile", "work"]) == []
+    assert complete(args, "none") == []
+    assert complete(args[:-2]) == []
+    assert complete([*args[:-1], "unknown"]) == []
+    assert complete(["test", "-t", "profile-probe"]) == []
+    monkeypatch.setenv("CHATARCH_HOME", str(home))
+    assert complete(["test", "--target", "ProfileProbe"]) == ["personal", "work"]
+    assert calls == []
 
 
 def test_test_without_profile_loads_active_from_selected_home(probe, monkeypatch, tmp_path):

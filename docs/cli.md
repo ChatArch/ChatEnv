@@ -120,6 +120,13 @@ chatenv --home /tmp/chatarch test -t example work
 
 测试的具体内容由服务包实现，可能包含真实网络请求。例如安装 ChatGH 后，`chatenv test -t gh work` 测试 GitHub 的 `work` profile。
 
+启用 shell 补全后，输入 `chatenv test -t gh `（末尾留空格）再按 Tab，可补全 GitHub 的命名配置。`--profile` 后也支持相同的候选。补全按名称前缀筛选所选 home 下的配置，只列出名称，不读取配置内容或执行测试。按当前使用的 shell 运行对应的一行即可启用。
+
+```sh
+eval "$(_CHATENV_COMPLETE=zsh_source chatenv)"   # zsh (after compinit)
+eval "$(_CHATENV_COMPLETE=bash_source chatenv)"  # Bash
+```
+
 ## Key 操作
 
 ```bash
@@ -197,5 +204,5 @@ chatenv
 ├── set [KEY-VALUE] [--interactive]  # Set a configuration value in the matching active typed env file.
 ├── save [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Save current active values as a named profile.
 ├── delete [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Delete a named profile for one config type.
-└── test [PROFILE] [--target TARGET] [--profile NAME] [--interactive]  # Test active configuration or a named PROFILE for one target.
+└── test [PROFILE] [--target TARGET] [--profile PROFILE-OPTION] [--interactive]  # Test active configuration or a named PROFILE for one target.
 ```

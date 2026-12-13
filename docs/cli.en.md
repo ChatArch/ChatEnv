@@ -74,6 +74,13 @@ Without a profile, the command loads the target's active `.env` under the select
 
 Each service package defines its test behavior, which may include live network requests. For example, with ChatGH installed, `chatenv test -t gh work` tests the GitHub `work` profile.
 
+With shell completion enabled, type `chatenv test -t gh ` and press Tab to complete named GitHub profiles. The same suggestions work after `--profile`. Completion matches the prefix under the selected home. It lists names without reading profile values or running the test. Enable it in your current shell with the matching command below.
+
+```sh
+eval "$(_CHATENV_COMPLETE=zsh_source chatenv)"   # zsh (after compinit)
+eval "$(_CHATENV_COMPLETE=bash_source chatenv)"  # Bash
+```
+
 ## Runtime tokens
 
 Runtime tokens are generated state, not manually maintained env files:
@@ -123,5 +130,5 @@ chatenv
 ├── set [KEY-VALUE] [--interactive]  # Set a configuration value in the matching active typed env file.
 ├── save [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Save current active values as a named profile.
 ├── delete [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Delete a named profile for one config type.
-└── test [PROFILE] [--target TARGET] [--profile NAME] [--interactive]  # Test active configuration or a named PROFILE for one target.
+└── test [PROFILE] [--target TARGET] [--profile PROFILE-OPTION] [--interactive]  # Test active configuration or a named PROFILE for one target.
 ```

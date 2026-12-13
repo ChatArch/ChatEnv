@@ -861,10 +861,38 @@ def get_env(ctx: click.Context, key: str | None, interactive: bool | None):
     click.echo("" if field.value is None else field.value)
 
 
+def _complete_test_profiles(ctx: click.Context, param: click.Parameter, incomplete: str) -> list[str]:
+    """Suggest named profiles for the selected service without loading their values."""
+    target = ctx.params.get("target")
+    if not target or ctx.params.get("profile_option") or ctx.params.get("profile"):
+        return []
+    # Click skips the group callback during completion, so ctx.obj is unavailable.
+    load_config_providers()
+    config_cls = BaseEnvConfig.get_config_by_alias(target)
+    if config_cls is None:
+        return []
+    paths = get_paths(ctx.find_root().params.get("home"))
+    store = EnvStore(paths.envs_dir)
+    candidates = []
+    for name in store.list_profiles(config_cls):
+        if not name.startswith(incomplete) or not name.isprintable():
+            continue
+        if name.strip() != name or name in {".", ".."} or "\\" in name or name.endswith(".env"):
+            continue
+        if param.name == "profile" and name.startswith("-"):
+            continue
+        if store.profile_path(config_cls, name).is_file():
+            candidates.append(name)
+    return candidates
+
+
 @cli.command(name="test")
-@click.argument("profile", required=False)
+@click.argument("profile", required=False, shell_complete=_complete_test_profiles)
 @click.option("--target", "-t", required=False, help="Target service to test.")
-@click.option("--profile", "profile_option", metavar="NAME", help="Test a named profile without activating it.")
+@click.option(
+    "--profile", "profile_option", metavar="NAME", shell_complete=_complete_test_profiles,
+    help="Test a named profile without activating it.",
+)
 @click.pass_context
 @add_interactive_option
 def test_env(ctx: click.Context, profile: str | None, target: str | None, profile_option: str | None, interactive: bool | None):

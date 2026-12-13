@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.2.17 - 2026-12-13
+
+- `chatenv test -t TYPE [PROFILE]` 和 `--profile NAME` 支持按所选服务和名称前缀补全命名配置。补全遵循 `--home` 和 `CHATARCH_HOME`，只列出名称，不读取配置内容或执行测试。
+
 ## 0.2.16 - 2026-12-01
 
 - 类型名选择先按 title、storage name 和 alias 做大小写不敏感的精确匹配；仅在该选择词没有精确结果时回退前缀匹配。

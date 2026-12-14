@@ -26,7 +26,7 @@ from .fields import BaseEnvConfig, EnvField, normalize_profile_name
 from .paste import iter_fields_for_values, parse_pasted_env_text
 from .paths import get_paths
 from .policy import AUTO_PROMPT_ENV_VAR, FALSE_VALUES, resolve_auto_prompt_enabled
-from .registry import resolve_config_types
+from .registry import normalize_test_profile, resolve_config_types, resolve_test_target
 from .store import EnvStore
 from .token_refreshers import refresh_token as refresh_runtime_token
 from .tokens import TokenStore
@@ -861,10 +861,60 @@ def get_env(ctx: click.Context, key: str | None, interactive: bool | None):
     click.echo("" if field.value is None else field.value)
 
 
+def _complete_test_profiles(ctx: click.Context, param: click.Parameter, incomplete: str) -> list[str]:
+    """Suggest named profiles for the selected service without loading their values."""
+    target = ctx.params.get("target")
+    if not target or ctx.params.get("profile_option") or ctx.params.get("profile"):
+        return []
+    # Click skips the group callback during completion, so ctx.obj is unavailable.
+    load_config_providers()
+    try:
+        config_cls, fixed_profile = resolve_test_target(target)
+    except ValueError:
+        return []
+    if config_cls is None:
+        return []
+    paths = get_paths(ctx.find_root().params.get("home"))
+    store = EnvStore(paths.envs_dir)
+    candidates = []
+    profile_aware = callable(getattr(config_cls, "test_profile", None))
+    for name in store.list_profiles(config_cls):
+        if fixed_profile is not None and fixed_profile != name:
+            continue
+        if profile_aware:
+            try:
+                normalize_test_profile(name)
+            except ValueError:
+                continue
+        if not name.startswith(incomplete) or not name.isprintable():
+            continue
+        if name.strip() != name or name in {".", ".."} or "\\" in name or name.endswith(".env"):
+            continue
+        if param.name == "profile" and name.startswith("-"):
+            continue
+        path = store.profile_path(config_cls, name)
+        if (profile_aware or fixed_profile is not None) and path.is_symlink():
+            continue
+        if path.is_file():
+            candidates.append(name)
+    return candidates
+
+
+def _test_selector(ctx: click.Context, param: click.Parameter, values: tuple[str, ...]) -> str | None:
+    """Do not let a second selector silently replace a fixed test target."""
+    if len(set(values)) > 1:
+        raise click.BadParameter("Conflicting values for the same option.")
+    return values[0] if values else None
+
+
 @cli.command(name="test")
-@click.argument("profile", required=False)
-@click.option("--target", "-t", required=False, help="Target service to test.")
-@click.option("--profile", "profile_option", metavar="NAME", help="Test a named profile without activating it.")
+@click.argument("profile", required=False, shell_complete=_complete_test_profiles)
+@click.option("--target", "-t", multiple=True, callback=_test_selector, help="Target service to test.")
+@click.option(
+    "--profile", "profile_option", metavar="NAME", shell_complete=_complete_test_profiles,
+    multiple=True, callback=_test_selector,
+    help="Test a named profile without activating it.",
+)
 @click.pass_context
 @add_interactive_option
 def test_env(ctx: click.Context, profile: str | None, target: str | None, profile_option: str | None, interactive: bool | None):
@@ -877,7 +927,10 @@ def test_env(ctx: click.Context, profile: str | None, target: str | None, profil
         usage="Usage: chatenv test [PROFILE] --target TEXT [--profile NAME] [-i|-I]",
     )
     target = inputs["target"]
-    config_cls = BaseEnvConfig.get_config_by_alias(target)
+    try:
+        config_cls, fixed_profile = resolve_test_target(target)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     if config_cls is None:
         click.echo(f"❌ Unknown target: {target}", err=True)
         click.echo("Available targets:")
@@ -886,17 +939,30 @@ def test_env(ctx: click.Context, profile: str | None, target: str | None, profil
             click.echo(f"  - {cls._title}: {aliases}")
         raise click.Abort()
     try:
-        if profile is not None and profile_option is not None:
-            if normalize_profile_name(profile) != normalize_profile_name(profile_option):
-                raise click.ClickException("Conflicting PROFILE and --profile values.")
+        hook = getattr(config_cls, "test_profile", None)
+        profile_aware = fixed_profile is not None or callable(hook)
+        normalize = normalize_test_profile if profile_aware else normalize_profile_name
+        selected = {normalize(value) for value in (profile, profile_option) if value is not None}
+        if fixed_profile is not None:
+            selected.add(fixed_profile)
+        if len(selected) > 1:
+            raise click.ClickException("Conflicting target, PROFILE or --profile values.")
         selected_profile = profile_option if profile_option is not None else profile
-        path = _store(ctx).load_config(config_cls, profile=selected_profile)
+        store = _store(ctx)
+        if selected and profile_aware:
+            selected_profile = selected.pop()
+            if store.profile_path(config_cls, selected_profile).is_symlink():
+                raise click.ClickException("Named test profiles cannot be symbolic links.")
+        path = store.load_config(config_cls, profile=selected_profile)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     except FileNotFoundError as exc:
         raise click.ClickException(f"Environment profile '{exc.args[0]}' not found.") from exc
     if selected_profile is not None:
         click.echo(f"Profile: {config_cls.get_storage_name()}/{path.stem}")
+        if callable(hook):
+            hook(profile=path.stem, home=ctx.obj["paths"].home_dir)
+            return
     config_cls.test()
 
 

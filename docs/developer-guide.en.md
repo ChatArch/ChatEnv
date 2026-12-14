@@ -91,6 +91,36 @@ chatenv test -t foo work
 chatenv test -t foo --profile work
 ```
 
-Reusable profile loading for future commands is available through `EnvStore.load_config(config_cls, profile=None)`, which returns the loaded path. Active mode preserves legacy `load_from_sources(env_values=...)` overrides. Named mode uses `BaseEnvConfig.load_from_profile(values)` to assign literal file values and schema defaults, bypassing legacy source loaders that do not accept new keywords. A missing named profile raises `FileNotFoundError`. No arguments are added to provider `test()` methods.
+Reusable profile loading for future commands is available through `EnvStore.load_config(config_cls, profile=None)`, which returns the loaded path. Active mode preserves legacy `load_from_sources(env_values=...)` overrides. Named mode uses `BaseEnvConfig.load_from_profile(values)` to assign literal file values and schema defaults, bypassing legacy source loaders that do not accept new keywords. A missing named profile raises `FileNotFoundError`.
 
 `test()` receives the loaded target configuration. `chatenv test -t foo work` loads a named profile without activating it or filling missing fields from process environment or active values. Providers should inspect the loaded fields rather than reload default configuration inside `test()`. The shared `load_from_sources(..., include_process_env=False)` API supports the same isolated loading; omitting the option preserves process environment fallback.
+
+## Testing named profiles
+
+Starting with ChatEnv 0.2.17, providers can implement `test_profile` and independently register test shortcuts. This example shows how the earlier `FooConfig` can check a required field.
+
+```python
+from chatenv import BaseEnvConfig, EnvField
+
+
+class FooConfig(BaseEnvConfig):
+    _aliases = ["foo", "chatfoo"]
+    _storage_dir = "Foo"
+    _test_profile_aliases = {"foo-work": "work"}
+
+    FOO_API_KEY = EnvField("FOO_API_KEY", is_sensitive=True)
+
+    @classmethod
+    def test(cls):
+        if not cls.FOO_API_KEY.value:
+            raise ValueError("Missing FOO_API_KEY")
+
+    @classmethod
+    def test_profile(cls, *, profile, home):
+        cls.test()
+        print(f"Checked profile {profile}")
+```
+
+Both `chatenv test -t foo-work` and `chatenv test -t foo work` load `Foo/work.env` in isolation before passing the canonical name `work` and the ChatArch root `home` to the hook. The root is a resolved `pathlib.Path` selected from `--home`, `CHATARCH_HOME` or `~/.chatarch`, in that order. Providers can use these arguments to look up runtime state for the selected profile. Active tests and providers without this hook still use `test()` with no arguments.
+
+Use a unique shortcut. Only `test` accepts shortcuts, matching exact names case-insensitively. An ordinary service name takes precedence within the same provider. A shortcut collision across providers raises an error. Profiles selected by shortcuts or passed to `test_profile` follow the runtime naming rules in the [CLI guide](cli.md).

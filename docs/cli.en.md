@@ -68,11 +68,22 @@ chatenv test -t example --profile work
 chatenv --home /tmp/chatarch test -t example work
 ```
 
-Without a profile, the command loads the target's active `.env` under the selected home, then falls back to process environment variables and schema defaults for missing fields. With a profile, it loads only that target's named profile and schema defaults. Missing fields never reuse active values, process environment variables, or values left by an earlier command. A missing profile fails before the provider's `test()` runs, and no configuration files are changed.
+Without a profile, the command loads the target's active `.env` under the selected home, then falls back to process environment variables and schema defaults for missing fields. With a profile, it loads only that target's named profile and schema defaults. Missing fields never reuse active values, process environment variables, or values left by an earlier command. A missing profile fails before the provider runs a test. ChatEnv leaves configuration files unchanged.
 
-`--profile NAME` is equivalent to the positional `PROFILE`. Both may be supplied when their normalized names match (`work` and `work.env` are equivalent); conflicting names fail. Named profile values are read literally, without dotenv `${VAR}` interpolation from the process environment. Providers keep their parameterless `test()` method; ChatEnv performs profile loading before calling it.
+`--profile NAME` is equivalent to the positional `PROFILE`. Both may be supplied when their normalized names match (`work` and `work.env` are equivalent); conflicting names fail. Named profile values are read literally, without dotenv `${VAR}` interpolation from the process environment. After loading a named profile, ChatEnv calls the provider's optional `test_profile(*, profile, home)`. Active tests and providers without that method still use `test()` with no arguments.
+
+A provider can register a shortcut for one named profile. For example, if `example-work` points to `Example/work.env`, run `chatenv test -t example-work` to test `work`. Completion offers only that profile. Shortcuts match exact names case-insensitively and apply only to `test`. You may explicitly pass the same profile. A different profile, conflicting values for a repeated option or a shortcut collision across providers fails before loading.
+
+Named tests using a shortcut or `test_profile` accept ASCII letters, digits, underscores, dots and hyphens. A name cannot start or end with a dot or hyphen. You can append a single `.env` suffix. The profile file cannot be a symbolic link.
 
 Each service package defines its test behavior, which may include live network requests. For example, with ChatGH installed, `chatenv test -t gh work` tests the GitHub `work` profile.
+
+With shell completion enabled, type `chatenv test -t gh ` and press Tab to complete named GitHub profiles. The same suggestions work after `--profile`. Completion matches the prefix under the selected home. It lists names without reading profile values or running the test. Enable it in your current shell with the matching command below.
+
+```sh
+eval "$(_CHATENV_COMPLETE=zsh_source chatenv)"   # zsh (after compinit)
+eval "$(_CHATENV_COMPLETE=bash_source chatenv)"  # Bash
+```
 
 ## Runtime tokens
 
@@ -123,5 +134,5 @@ chatenv
 ├── set [KEY-VALUE] [--interactive]  # Set a configuration value in the matching active typed env file.
 ├── save [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Save current active values as a named profile.
 ├── delete [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Delete a named profile for one config type.
-└── test [PROFILE] [--target TARGET] [--profile NAME] [--interactive]  # Test active configuration or a named PROFILE for one target.
+└── test [PROFILE] [--target TARGET] [--profile PROFILE-OPTION] [--interactive]  # Test active configuration or a named PROFILE for one target.
 ```

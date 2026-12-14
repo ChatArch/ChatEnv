@@ -65,6 +65,10 @@ active-profile 集成目前只由 ChatEnv CLI 实现；其他 ChatArch CLI 仍�
 
 测试当前或命名配置：`chatenv test -t example` / `chatenv test -t example work` / `chatenv test -t example --profile work`。命名 profile 只使用自身字段与 schema 默认值，不切换 active，也不借用默认凭据。
 
+如果提供方用 `_test_profile_aliases = {"example-work": "work"}` 声明快捷名，`chatenv test -t example-work` 就等价于 `chatenv test -t example work`。快捷名仅供 `test` 使用。
+
+启用 shell 补全后，输入 `chatenv test -t gh `（末尾留空格）再按 Tab，可补全 GitHub 的命名配置。`--profile` 后也支持相同的候选。
+
 ```text
 chatenv
 ├── --help  # Show this message and exit.
@@ -89,7 +93,7 @@ chatenv
 ├── set [KEY-VALUE] [--interactive]  # Set a configuration value in the matching active typed env file.
 ├── save [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Save current active values as a named profile.
 ├── delete [NAME] [--type CONFIG-TYPES] [--yes] [--interactive]  # Delete a named profile for one config type.
-└── test [PROFILE] [--target TARGET] [--profile NAME] [--interactive]  # Test active configuration or a named PROFILE for one target.
+└── test [PROFILE] [--target TARGET] [--profile PROFILE-OPTION] [--interactive]  # Test active configuration or a named PROFILE for one target.
 ```
 
 ## 常用命令

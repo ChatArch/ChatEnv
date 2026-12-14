@@ -243,3 +243,136 @@ def test_store_load_config_rejects_names_outside_target_profile(probe, profile):
 
     with pytest.raises(ValueError, match="Profile name"):
         store.load_config(ProbeConfig, profile=profile)
+
+
+@pytest.fixture
+def shortcuts(probe, monkeypatch):
+    runner, home, store, calls = probe
+
+    def test_profile(cls, *, profile, home):
+        calls.append((profile, home, cls.PROBE_SECRET.value, cls.PROBE_URL.value))
+
+    monkeypatch.setattr(ProbeConfig, "test_profile", classmethod(test_profile), raising=False)
+    monkeypatch.setattr(ProbeConfig, "_test_profile_aliases", {"probe-work": "work"})
+    return runner, home, store, calls
+
+
+@pytest.mark.parametrize("args", [
+    ["-t", "profile-probe", "work.env"],
+    ["-t", "ProfileProbe", "--profile", "work"],
+    ["-t", "PROBE-WORK"],
+    ["-t", "probe-work", "work", "--profile", "work.env"],
+])
+def test_named_hook_receives_canonical_profile_and_root(shortcuts, monkeypatch, args):
+    runner, home, store, calls = shortcuts
+    monkeypatch.setenv("CHATARCH_HOME", str(home.parent / "other"))
+    monkeypatch.setenv("PROFILE_PROBE_SECRET", "process-secret")
+    monkeypatch.setenv("PROFILE_PROBE_URL", "https://process.invalid")
+    active = store.save_active(ProbeConfig, {"PROFILE_PROBE_SECRET": "active-secret"})
+    named = store.save_profile(ProbeConfig, "work", {"PROFILE_PROBE_SECRET": "${PROFILE_PROBE_SECRET}"})
+    before = [path.read_bytes() for path in (active, named)]
+    result = runner.invoke(cli, ["--home", str(home / ".." / "arch"), "test", *args, "-I"])
+    assert result.exit_code == 0, result.output
+    assert calls == [("work", home.resolve(), "${PROFILE_PROBE_SECRET}", "https://default.invalid")]
+    assert [path.read_bytes() for path in (active, named)] == before
+    assert "ProfileProbe/work" in result.output and "secret" not in result.output.lower()
+
+
+def test_default_test_keeps_parameterless_hook_even_with_shortcuts(shortcuts, monkeypatch):
+    runner, home, store, calls = shortcuts
+    monkeypatch.setattr(ProbeConfig, "_test_profile_aliases", {"profile-probe": "work"})
+    store.save_active(ProbeConfig, {"PROFILE_PROBE_SECRET": "active"})
+    result = runner.invoke(cli, ["--home", str(home), "test", "-t", "profile-probe"])
+    assert result.exit_code == 0, result.output
+    assert calls[0]["PROBE_SECRET"] == "active"
+
+
+def test_shortcut_supports_legacy_provider_after_isolated_load(probe, monkeypatch):
+    runner, home, store, calls = probe
+    monkeypatch.setattr(ProbeConfig, "_test_profile_aliases", {"probe-work": "work.env"})
+    monkeypatch.setenv("CHATARCH_HOME", str(home))
+    store.save_profile(ProbeConfig, "work", {"PROFILE_PROBE_SECRET": "named"})
+    result = runner.invoke(cli, ["test", "-t", "probe-work"])
+    assert result.exit_code == 0, result.output
+    assert calls[0]["PROBE_SECRET"] == "named"
+
+
+@pytest.mark.parametrize("extra", [
+    ["other"], ["--profile", "other"], ["-t", "profile-probe"],
+    ["--profile", "other", "--profile", "work"],
+])
+def test_shortcut_conflicts_fail_before_loading(shortcuts, monkeypatch, extra):
+    runner, home, _, calls = shortcuts
+    monkeypatch.setattr(EnvStore, "load_config", lambda *a, **kw: pytest.fail("unexpected load"))
+    result = runner.invoke(cli, ["--home", str(home), "test", "-t", "probe-work", *extra])
+    assert result.exit_code != 0 and "conflict" in result.output.lower()
+    assert not calls
+
+
+@pytest.mark.parametrize("target", ["openai", "PROBE-WORK"])
+def test_collision_with_another_provider_fails_before_loading(shortcuts, monkeypatch, target):
+    runner, home, _, calls = shortcuts
+    monkeypatch.setattr(ProbeConfig, "_test_profile_aliases", {"openai": "work", "probe-work": "work"})
+    monkeypatch.setattr(OpenAIConfig, "_test_profile_aliases", {"Probe-Work": "other"})
+    monkeypatch.setattr(EnvStore, "load_config", lambda *a, **kw: pytest.fail("unexpected load"))
+    result = runner.invoke(cli, ["--home", str(home), "test", "-t", target])
+    assert result.exit_code != 0 and "ambiguous" in result.output.lower()
+    assert not calls
+
+
+@pytest.mark.parametrize("name", [None, "", ".", ".env", "../work", "other\\work", "work.env.env", "work.ENV", " work", "bad\nname"])
+def test_invalid_fixed_profile_cannot_select_active_or_another_file(shortcuts, monkeypatch, name):
+    runner, home, _, calls = shortcuts
+    monkeypatch.setattr(ProbeConfig, "_test_profile_aliases", {"probe-work": name})
+    monkeypatch.setattr(EnvStore, "load_config", lambda *a, **kw: pytest.fail("unexpected load"))
+    result = runner.invoke(cli, ["--home", str(home), "test", "-t", "probe-work"])
+    assert result.exit_code != 0 and "profile" in result.output.lower()
+    assert not calls
+
+
+def test_named_hook_rejects_double_suffix_before_loading(shortcuts, monkeypatch):
+    runner, home, _, calls = shortcuts
+    monkeypatch.setattr(EnvStore, "load_config", lambda *a, **kw: pytest.fail("unexpected load"))
+    result = runner.invoke(cli, ["--home", str(home), "test", "-t", "profile-probe", "work.env.env"])
+    assert result.exit_code != 0 and "profile" in result.output.lower()
+    assert not calls
+
+
+def test_shortcut_skips_missing_profile_and_rejects_link_to_active(shortcuts):
+    runner, home, store, calls = shortcuts
+    active = store.save_active(ProbeConfig, {"PROFILE_PROBE_SECRET": "other"})
+    args = ["--home", str(home), "test", "-t", "probe-work"]
+    missing = runner.invoke(cli, args)
+    assert missing.exit_code != 0 and "not found" in missing.output.lower()
+    store.profile_path(ProbeConfig, "work").symlink_to(active)
+    linked = runner.invoke(cli, args)
+    assert linked.exit_code != 0 and "symbolic" in linked.output.lower()
+    assert not calls
+
+
+def test_shortcut_is_not_a_general_selector_or_prefix(shortcuts, monkeypatch):
+    runner, home, store, calls = shortcuts
+    monkeypatch.setattr(ProbeConfig, "_aliases", ["profile-probe", "probe-work-extra"])
+    active = store.save_active(ProbeConfig, {"PROFILE_PROBE_SECRET": "active"})
+    store.save_profile(ProbeConfig, "work", {"PROFILE_PROBE_SECRET": "other"})
+    before = active.read_bytes()
+    for args in (["cat"], ["use", "work", "-I"], ["delete", "work", "--yes", "-I"]):
+        result = runner.invoke(cli, ["--home", str(home), *args, "-t", "probe-work"])
+        assert result.exit_code != 0 and "No configuration types matched" in result.output
+    assert active.read_bytes() == before
+    assert store.profile_path(ProbeConfig, "work").exists()
+    assert not calls
+
+
+@pytest.mark.parametrize("shell", [BashComplete, ZshComplete])
+def test_shortcut_completion_offers_only_the_fixed_name(shortcuts, monkeypatch, shell):
+    _, home, store, calls = shortcuts
+    store.save_profile(ProbeConfig, "work", {})
+    store.save_profile(ProbeConfig, "other", {})
+    monkeypatch.setattr(EnvStore, "load_path", lambda *a, **kw: pytest.fail("read values"))
+    completion = shell(cli, {}, "chatenv", "_CHATENV_COMPLETE")
+    args = ["--home", str(home), "test", "-t", "PROBE-WORK"]
+    assert [c.value for c in completion.get_completions(args, "")] == ["work"]
+    assert [c.value for c in completion.get_completions([*args, "--profile"], "w")] == ["work"]
+    assert not completion.get_completions(args, "o")
+    assert not calls

@@ -41,6 +41,7 @@ class BaseEnvConfig:
     _registry_keys: ClassVar[dict[str, type["BaseEnvConfig"]]] = {}
     _title: ClassVar[str] = "Configuration"
     _aliases: ClassVar[list[str]] = []
+    _test_profile_aliases: ClassVar[dict[str, str]] = {}
     _storage_dir: ClassVar[str | None] = None
 
     def __init_subclass__(cls, **kwargs):

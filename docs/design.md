@@ -37,6 +37,8 @@ $CHATARCH_HOME/envs/
 - `name.env` 是 named profile；
 - `use` 将 named profile 复制为 active `.env`。
 
+提供方可用 `_test_profile_aliases` 将测试快捷名映射到单个命名配置。ChatEnv 在 `test` 内解析该映射，隔离加载字段，再把配置名和根目录传给可选的 `test_profile`。其他命令不把快捷名当作服务前缀。
+
 目录名来自业务项目定义的 `_storage_dir` / `get_storage_name()`。
 
 ## 注册策略

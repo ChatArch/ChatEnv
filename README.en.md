@@ -65,6 +65,8 @@ Active-profile integration is currently implemented by the ChatEnv CLI only. Oth
 
 Test active or named configuration with `chatenv test -t example` / `chatenv test -t example work` / `chatenv test -t example --profile work`. Named profiles use their own fields and schema defaults without activating the profile or borrowing default credentials.
 
+If a provider declares `_test_profile_aliases = {"example-work": "work"}`, `chatenv test -t example-work` is equivalent to `chatenv test -t example work`. The shortcut applies only to `test`.
+
 With shell completion enabled, type `chatenv test -t gh ` and press Tab to complete named GitHub profiles. The same suggestions work after `--profile`.
 
 ```text

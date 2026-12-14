@@ -1,6 +1,9 @@
 # 更新日志
 
-## 0.2.17 - 2026-12-13
+## 0.2.17 - 2026-12-15
+
+- 提供方可通过 `test_profile(*, profile, home)` 测试已隔离加载的命名配置，原有无参 `test()` 仍然可用。
+- 提供方可用 `_test_profile_aliases` 为固定配置声明仅限 `test` 的快捷名。测试前检查跨服务重名、选择冲突和不安全的配置名。
 
 - `chatenv test -t TYPE [PROFILE]` 和 `--profile NAME` 支持按所选服务和名称前缀补全命名配置。补全遵循 `--home` 和 `CHATARCH_HOME`，只列出名称，不读取配置内容或执行测试。
 

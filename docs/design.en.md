@@ -25,6 +25,8 @@ $CHATARCH_HOME/envs/
 
 Each schema maps to one storage directory. `.env` is the active profile, and `name.env` is a named profile. `use` copies a named profile into `.env`.
 
+Providers can map a test shortcut to one named profile with `_test_profile_aliases`. The `test` command resolves the mapping, loads fields in isolation and passes the profile name and root directory to the optional `test_profile` hook. Other commands skip shortcut names when matching service prefixes.
+
 Runtime tokens are parallel to env profiles:
 
 ```text

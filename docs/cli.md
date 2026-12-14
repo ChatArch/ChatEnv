@@ -114,9 +114,13 @@ chatenv test -t example --profile work
 chatenv --home /tmp/chatarch test -t example work
 ```
 
-不传 profile 时，加载所选 home 下目标类型的 active `.env`，缺少的字段按原有规则回退到进程环境变量和 schema 默认值。指定 profile 时，只加载该类型的命名 profile 和 schema 默认值；缺少的字段不会借用 active 配置、进程环境变量或上一次命令留下的值。profile 不存在时明确报错，不执行 provider 的 `test()`，也不修改配置文件。
+不传 profile 时，加载所选 home 下目标类型的 active `.env`，缺少的字段按原有规则回退到进程环境变量和 schema 默认值。指定 profile 时，只加载该类型的命名 profile 和 schema 默认值；缺少的字段不会借用 active 配置、进程环境变量或上一次命令留下的值。profile 不存在时明确报错，不执行提供方测试，也不修改配置文件。
 
-`--profile NAME` 等价于位置参数 `PROFILE`。同时传入时，规范化后相同的名称（如 `work` 和 `work.env`）可以接受，不同名称明确报错。命名 profile 的值按字面值读取，不进行 dotenv `${VAR}` 的进程环境插值。provider 继续使用无参 `test()`，由 ChatEnv 在调用前统一加载 profile。
+`--profile NAME` 等价于位置参数 `PROFILE`。同时传入时，规范化后相同的名称（如 `work` 和 `work.env`）可以接受，不同名称明确报错。命名 profile 的值按字面值读取，不进行 dotenv `${VAR}` 的进程环境插值。加载后，ChatEnv 优先为命名配置调用提供方的 `test_profile(*, profile, home)`。测试 active 配置或提供方未实现该方法时，仍调用无参 `test()`。
+
+提供方可以为固定配置声明测试快捷名。例如 `example-work` 指向 `Example/work.env` 时，运行 `chatenv test -t example-work` 即可测试 `work`，补全也只会列出这个名称。快捷名仅用于 `test`，按完整名称匹配，忽略大小写。仍可显式传入相同的配置名。若指定了不同的配置、重复选项的值不一致或快捷名与其他服务冲突，命令会在加载前报错。
+
+使用快捷名或 `test_profile` 的命名测试只接受由英文字母、数字、下划线、点和连字符组成的名称，开头和结尾不能是点或连字符。可附加一次 `.env` 后缀。配置文件不能是符号链接。
 
 测试的具体内容由服务包实现，可能包含真实网络请求。例如安装 ChatGH 后，`chatenv test -t gh work` 测试 GitHub 的 `work` profile。
 

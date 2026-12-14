@@ -191,7 +191,7 @@ chatenv test -t foo work
 chatenv test -t foo --profile work
 ```
 
-后续命令可复用 `EnvStore.load_config(config_cls, profile=None)`，返回所加载的路径。active 模式保留旧 `load_from_sources(env_values=...)` override；命名模式通过 `BaseEnvConfig.load_from_profile(values)` 直接加载字面字段值和 schema 默认值，不向旧 source loader 强传新增 keyword。命名 profile 不存在时抛出 `FileNotFoundError`。provider 的 `test()` 不新增任何参数。
+后续命令可复用 `EnvStore.load_config(config_cls, profile=None)`，返回所加载的路径。active 模式保留旧 `load_from_sources(env_values=...)` override；命名模式通过 `BaseEnvConfig.load_from_profile(values)` 直接加载字面字段值和 schema 默认值，不向旧 source loader 强传新增 keyword。命名 profile 不存在时抛出 `FileNotFoundError`。
 
 `test()` 收到的是已加载的目标配置。`chatenv test -t foo work` 只加载命名 profile，不激活它，且不会从进程环境或 active profile 补齐缺字段。provider 应直接检查字段值，避免在 `test()` 内重新加载默认配置。通用 API `load_from_sources(..., include_process_env=False)` 可用于同样的隔离加载；省略参数保留原有环境变量回退。
 
@@ -202,6 +202,36 @@ chatenv test -t foo --profile work
 ```bash
 CHATENV_DEBUG=1 chatenv list
 ```
+
+## 命名配置测试
+
+从 ChatEnv 0.2.17 开始，提供方可以实现 `test_profile`，也可单独声明测试快捷名。以下代码展示如何在上述 `FooConfig` 中检查必需字段。
+
+```python
+from chatenv import BaseEnvConfig, EnvField
+
+
+class FooConfig(BaseEnvConfig):
+    _aliases = ["foo", "chatfoo"]
+    _storage_dir = "Foo"
+    _test_profile_aliases = {"foo-work": "work"}
+
+    FOO_API_KEY = EnvField("FOO_API_KEY", is_sensitive=True)
+
+    @classmethod
+    def test(cls):
+        if not cls.FOO_API_KEY.value:
+            raise ValueError("Missing FOO_API_KEY")
+
+    @classmethod
+    def test_profile(cls, *, profile, home):
+        cls.test()
+        print(f"Checked profile {profile}")
+```
+
+`chatenv test -t foo-work` 与 `chatenv test -t foo work` 都先隔离加载 `Foo/work.env`，然后传入规范名称 `work` 和 ChatArch 根目录 `home`（已解析的 `pathlib.Path`，依次采用 `--home`、`CHATARCH_HOME` 或 `~/.chatarch`）。提供方可以用这两个参数定位对应的运行态。测试 active 配置或缺少该方法时，仍调用无参 `test()`。
+
+快捷名仅供 `test` 精确匹配，忽略大小写。请使用唯一名称。同一提供方的普通服务名优先，跨提供方冲突会报错。快捷名指向的配置与传入 `test_profile` 的配置均需满足运行态名称规则，详见 [CLI](cli.md)。
 
 ## ChatEnv 仓库开发
 
